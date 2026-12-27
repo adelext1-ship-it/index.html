@@ -3017,5 +3017,77 @@
 
         switchTab('dashboard');
     </script>
+<script>
+(function () {
+  const SHEETS_URL = "https://script.google.com/macros/s/AKfycbwJXnXp0GHXlrwXV9bQdzDQqQ-IVqqYHhpXMvILhNIyEPmDtJ5iiO4fc4Yy9i8n_umr/exec";
+  const SYNC_KEY = (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) ? STORAGE_KEY : "studio_pontaj_data_v1";
+  let isSyncing = false;
+
+  async function pushToSheets(payloadStr) {
+    if (!SHEETS_URL || isSyncing) return;
+    try {
+      await fetch(SHEETS_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: payloadStr
+      });
+    } catch (err) {
+      console.warn("Sheets push failed:", err);
+    }
+  }
+
+  async function pullFromSheets() {
+    if (!SHEETS_URL) return;
+    try {
+      const res = await fetch(SHEETS_URL + "?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) return;
+      const text = (await res.text()).trim();
+      if (!text || text === "{}") return;
+
+      JSON.parse(text);
+      const localRaw = localStorage.getItem(SYNC_KEY) || localStorage.getItem("studio_pontaj_data_v1");
+      if (text !== localRaw) {
+        isSyncing = true;
+        localStorage.setItem(SYNC_KEY, text);
+        localStorage.setItem("studio_pontaj_data_v1", text);
+        if (typeof loadData === "function" && typeof appData !== "undefined") {
+          appData = loadData();
+        }
+        if (typeof currentTab !== "undefined" && currentTab === "dashboard" && typeof renderDashboard === "function") {
+          renderDashboard();
+        }
+        if (typeof currentTab !== "undefined" && currentTab === "pontaj" && typeof renderPontajTab === "function") {
+          renderPontajTab();
+        }
+        isSyncing = false;
+      }
+    } catch (err) {
+      isSyncing = false;
+      console.warn("Sheets pull failed:", err);
+    }
+  }
+
+  if (typeof saveData === "function") {
+    const originalSaveData = saveData;
+    saveData = function (skipCloudPush = false) {
+      const result = originalSaveData.apply(this, arguments);
+      if (!skipCloudPush) {
+        const currentRaw =
+          localStorage.getItem(SYNC_KEY) ||
+          localStorage.getItem("studio_pontaj_data_v1") ||
+          (typeof appData !== "undefined" ? JSON.stringify(appData) : "");
+        if (currentRaw) pushToSheets(currentRaw);
+      }
+      return result;
+    };
+  }
+
+  window.addEventListener("load", () => {
+    pullFromSheets();
+    setInterval(pullFromSheets, 30000);
+  });
+})();
+</script>
 
 </body></html>
