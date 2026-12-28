@@ -2276,13 +2276,13 @@
 
             const prevPontaj = pontajSel.value, prevDaily = dailySel.value, prevHist = histSel.value, prevCal = calSel?.value;
 
-            pontajSel.innerHTML = appData.models.length === 0 ? '<option value="">Adaugă mai întâi un model</option>'
-                : appData.models.map(m => {
-                    const live = getModelLiveSession(m.id);
-                    const lbl = live ? (live.status === 'ACTIVE' ? '🟢 Activ' : '🟡 În pauză') : '⚪ Offline';
-                      `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml((Array.isArray(m.nicknames) ? m.nicknames[0] : m.nicknames) || 'fără nick')}) - ${lbl}</option>`,
+        pontajSel.innerHTML = appData.models.length === 0 ? '<option value="">Adaugă mai întâi un model</option>'
+  : appData.models.map(m => {
+      const live = getModelLiveSession(m.id);
+      const lbl = live ? (live.status === 'ACTIVE' ? '🟢 Activ' : '🟡 În pauză') : '⚪ Offline';
+      return `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml((Array.isArray(m.nicknames) ? m.nicknames[0] : m.nicknames) || 'fără nick')}) - ${lbl}</option>`;
+    }).join('');
 
-                }).join('');
             if (prevPontaj && appData.models.some(m => m.id === prevPontaj)) pontajSel.value = prevPontaj;
 
             const allOpts = '<option value="ALL">Toate modelele</option>' + appData.models.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`).join('');
