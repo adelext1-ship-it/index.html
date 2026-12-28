@@ -3020,59 +3020,104 @@
 <script>
 (function () {
   const DB_URL = "https://pontaj-ext-default-rtdb.europe-west1.firebasedatabase.app/pontaj.json";
-  const KEY = "studio_pontaj_data_v1";
-  let lastSent = "";
-  let timer = null;
+  const KEY = (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) ? STORAGE_KEY : "studio_pontaj_data_v6";
+  let lastRemoteRaw = "";
+  let lastPushAt = 0;
+  let pushTimer = null;
+  let isSyncing = false;
 
-  function getLocal() {
+  function getLocalRaw() {
     return localStorage.getItem(KEY) || "";
   }
 
+  function applyPayloadToApp(raw) {
+    if (!raw || raw === "null" || raw === "{}") return;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      return;
+    }
+    if (!parsed || !Array.isArray(parsed.models)) return;
+
+    const currentLocal = getLocalRaw();
+    if (raw === currentLocal) {
+      lastRemoteRaw = raw;
+      return;
+    }
+
+    localStorage.setItem(KEY, raw);
+    lastRemoteRaw = raw;
+
+    if (typeof normalizeData === "function" && typeof appData !== "undefined") {
+      const keepPc = appData.settings && appData.settings.activePC;
+      appData = normalizeData(parsed);
+      if (keepPc && appData.settings) appData.settings.activePC = keepPc;
+    }
+    if (typeof updateSidebarBadges === "function") updateSidebarBadges();
+    if (typeof renderActiveTab === "function") renderActiveTab();
+    if (typeof setSyncStatusUI === "function") setSyncStatusUI("live", "Sincronizat Cloud (Live)");
+  }
+
   async function pushNow() {
-    const raw = getLocal();
-    if (!raw || raw === lastSent) return;
+    if (isSyncing) return;
+    const raw = getLocalRaw();
+    if (!raw || raw === lastRemoteRaw) return;
+
+    isSyncing = true;
     try {
       const res = await fetch(DB_URL, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: raw
       });
-      if (res.ok) lastSent = raw;
-    } catch (e) {}
+      if (res.ok) {
+        lastRemoteRaw = raw;
+        lastPushAt = Date.now();
+        if (typeof setSyncStatusUI === "function") setSyncStatusUI("live", "Sincronizat Cloud (Live)");
+      }
+    } catch (e) {
+      if (typeof setSyncStatusUI === "function") setSyncStatusUI("offline", "Offline (salvat local)");
+    } finally {
+      isSyncing = false;
+    }
   }
 
   async function pullNow() {
+    if (isSyncing) return;
+    if (Date.now() - lastPushAt < 2500) return;
+    const activeTag = document.activeElement && document.activeElement.tagName;
+    if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+
+    isSyncing = true;
     try {
       const res = await fetch(DB_URL + "?t=" + Date.now(), { cache: "no-store" });
       if (!res.ok) return;
       const text = (await res.text()).trim();
-      if (!text || text === "null" || text === "{}") return;
-
-      const local = getLocal();
-      if (text !== local) {
-        lastSent = text;
-        localStorage.setItem(KEY, text);
-        if (typeof loadData === "function" && typeof appData !== "undefined") {
-          appData = loadData();
+      if (!text || text === "null" || text === "{}") {
+        const local = getLocalRaw();
+        if (local) {
+          isSyncing = false;
+          await pushNow();
         }
-        if (typeof renderDashboard === "function") renderDashboard();
-        if (typeof renderPontajTab === "function") renderPontajTab();
-      } else {
-        lastSent = text;
+        return;
       }
-    } catch (e) {}
+      applyPayloadToApp(text);
+    } catch (e) {
+    } finally {
+      isSyncing = false;
+    }
   }
 
-  // Ori de câte ori dai click sau scrii ceva în pagină, verifică și trimite după 1.5s
   function schedulePush() {
-    clearTimeout(timer);
-    timer = setTimeout(pushNow, 1500);
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushNow, 1200);
   }
-  document.addEventListener("click", schedulePush, true);
-  document.addEventListener("input", schedulePush, true);
-  document.addEventListener("change", schedulePush, true);
 
-  // La deschidere și din 5 în 5 secunde trage datele noi
+  document.addEventListener("click", schedulePush, true);
+  document.addEventListener("change", schedulePush, true);
+  document.addEventListener("input", schedulePush, true);
+
   window.addEventListener("load", () => {
     pullNow();
     setInterval(pullNow, 5000);
