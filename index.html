@@ -3017,38 +3017,37 @@
 
         switchTab('dashboard');
     </script>
-<script>
+  <script>
 (function () {
-  const SHEETS_URL = "https://script.google.com/macros/s/AKfycbwJXnXp0GHXlrwXV9bQdzDQqQ-IVqqYHhpXMvILhNIyEPmDtJ5iiO4fc4Yy9i8n_umr/exec";
+  const DB_URL = "https://pontaj-ext-default-rtdb.europe-west1.firebasedatabase.app/pontaj.json";
   const SYNC_KEY = (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) ? STORAGE_KEY : "studio_pontaj_data_v1";
-  let isSyncing = false;
+  let isApplyingRemote = false;
 
-  async function pushToSheets(payloadStr) {
-    if (!SHEETS_URL || isSyncing) return;
+  async function pushToFirebase(rawJson) {
+    if (!DB_URL || isApplyingRemote) return;
     try {
-      await fetch(SHEETS_URL, {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: payloadStr
+      await fetch(DB_URL, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: rawJson
       });
     } catch (err) {
-      console.warn("Sheets push failed:", err);
+      console.warn("Firebase push failed:", err);
     }
   }
 
-  async function pullFromSheets() {
-    if (!SHEETS_URL) return;
+  async function pullFromFirebase() {
+    if (!DB_URL) return;
     try {
-      const res = await fetch(SHEETS_URL + "?t=" + Date.now(), { cache: "no-store" });
+      const res = await fetch(DB_URL + "?t=" + Date.now(), { cache: "no-store" });
       if (!res.ok) return;
       const text = (await res.text()).trim();
-      if (!text || text === "{}") return;
+      if (!text || text === "null" || text === "{}") return;
 
       JSON.parse(text);
       const localRaw = localStorage.getItem(SYNC_KEY) || localStorage.getItem("studio_pontaj_data_v1");
       if (text !== localRaw) {
-        isSyncing = true;
+        isApplyingRemote = true;
         localStorage.setItem(SYNC_KEY, text);
         localStorage.setItem("studio_pontaj_data_v1", text);
         if (typeof loadData === "function" && typeof appData !== "undefined") {
@@ -3060,11 +3059,11 @@
         if (typeof currentTab !== "undefined" && currentTab === "pontaj" && typeof renderPontajTab === "function") {
           renderPontajTab();
         }
-        isSyncing = false;
+        isApplyingRemote = false;
       }
     } catch (err) {
-      isSyncing = false;
-      console.warn("Sheets pull failed:", err);
+      isApplyingRemote = false;
+      console.warn("Firebase pull failed:", err);
     }
   }
 
@@ -3077,17 +3076,19 @@
           localStorage.getItem(SYNC_KEY) ||
           localStorage.getItem("studio_pontaj_data_v1") ||
           (typeof appData !== "undefined" ? JSON.stringify(appData) : "");
-        if (currentRaw) pushToSheets(currentRaw);
+        if (currentRaw) pushToFirebase(currentRaw);
       }
       return result;
     };
   }
 
   window.addEventListener("load", () => {
-    pullFromSheets();
-    setInterval(pullFromSheets, 30000);
+    pullFromFirebase();
+    setInterval(pullFromFirebase, 10000);
   });
 })();
 </script>
+
+
 
 </body></html>
