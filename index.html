@@ -2329,7 +2329,8 @@
                     <div class="flex items-start justify-between gap-2">
                         <div>
                             <h4 class="text-base font-bold text-white">${escapeHtml(m.name)}</h4>
-                            <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(m.nicknames[0] || 'Fără nickname')} ${m.platform ? `• <span class="text-indigo-400">${escapeHtml(m.platform)}</span>` : ''}</p>
+                            <p class="text-xs text-slate-400 mt-0.5">${escapeHtml((Array.isArray(m.nicknames) ? m.nicknames[0] : m.nicknames) || 'Fără nickname')} ${escapeHtml(m.platform || '')}</p>
+
                         </div>
                         ${badge}
                     </div>
