@@ -3017,77 +3017,69 @@
 
         switchTab('dashboard');
     </script>
-  <script>
+<script>
 (function () {
   const DB_URL = "https://pontaj-ext-default-rtdb.europe-west1.firebasedatabase.app/pontaj.json";
-  const SYNC_KEY = (typeof STORAGE_KEY !== "undefined" && STORAGE_KEY) ? STORAGE_KEY : "studio_pontaj_data_v1";
-  let isApplyingRemote = false;
+  const KEY = "studio_pontaj_data_v1";
+  let lastSent = "";
+  let timer = null;
 
-  async function pushToFirebase(rawJson) {
-    if (!DB_URL || isApplyingRemote) return;
-    try {
-      await fetch(DB_URL, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: rawJson
-      });
-    } catch (err) {
-      console.warn("Firebase push failed:", err);
-    }
+  function getLocal() {
+    return localStorage.getItem(KEY) || "";
   }
 
-  async function pullFromFirebase() {
-    if (!DB_URL) return;
+  async function pushNow() {
+    const raw = getLocal();
+    if (!raw || raw === lastSent) return;
+    try {
+      const res = await fetch(DB_URL, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: raw
+      });
+      if (res.ok) lastSent = raw;
+    } catch (e) {}
+  }
+
+  async function pullNow() {
     try {
       const res = await fetch(DB_URL + "?t=" + Date.now(), { cache: "no-store" });
       if (!res.ok) return;
       const text = (await res.text()).trim();
       if (!text || text === "null" || text === "{}") return;
 
-      JSON.parse(text);
-      const localRaw = localStorage.getItem(SYNC_KEY) || localStorage.getItem("studio_pontaj_data_v1");
-      if (text !== localRaw) {
-        isApplyingRemote = true;
-        localStorage.setItem(SYNC_KEY, text);
-        localStorage.setItem("studio_pontaj_data_v1", text);
+      const local = getLocal();
+      if (text !== local) {
+        lastSent = text;
+        localStorage.setItem(KEY, text);
         if (typeof loadData === "function" && typeof appData !== "undefined") {
           appData = loadData();
         }
-        if (typeof currentTab !== "undefined" && currentTab === "dashboard" && typeof renderDashboard === "function") {
-          renderDashboard();
-        }
-        if (typeof currentTab !== "undefined" && currentTab === "pontaj" && typeof renderPontajTab === "function") {
-          renderPontajTab();
-        }
-        isApplyingRemote = false;
+        if (typeof renderDashboard === "function") renderDashboard();
+        if (typeof renderPontajTab === "function") renderPontajTab();
+      } else {
+        lastSent = text;
       }
-    } catch (err) {
-      isApplyingRemote = false;
-      console.warn("Firebase pull failed:", err);
-    }
+    } catch (e) {}
   }
 
-  if (typeof saveData === "function") {
-    const originalSaveData = saveData;
-    saveData = function (skipCloudPush = false) {
-      const result = originalSaveData.apply(this, arguments);
-      if (!skipCloudPush) {
-        const currentRaw =
-          localStorage.getItem(SYNC_KEY) ||
-          localStorage.getItem("studio_pontaj_data_v1") ||
-          (typeof appData !== "undefined" ? JSON.stringify(appData) : "");
-        if (currentRaw) pushToFirebase(currentRaw);
-      }
-      return result;
-    };
+  // Ori de câte ori dai click sau scrii ceva în pagină, verifică și trimite după 1.5s
+  function schedulePush() {
+    clearTimeout(timer);
+    timer = setTimeout(pushNow, 1500);
   }
+  document.addEventListener("click", schedulePush, true);
+  document.addEventListener("input", schedulePush, true);
+  document.addEventListener("change", schedulePush, true);
 
+  // La deschidere și din 5 în 5 secunde trage datele noi
   window.addEventListener("load", () => {
-    pullFromFirebase();
-    setInterval(pullFromFirebase, 10000);
+    pullNow();
+    setInterval(pullNow, 5000);
   });
 })();
 </script>
+
 
 
 
